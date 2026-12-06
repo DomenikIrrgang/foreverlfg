@@ -18,6 +18,7 @@
 --   sources = { tool = { ... } | nil, chat = { ... } | nil },
 -- }
 
+import isSecret from "wowlua:secret"
 import config, fire, now from "./LFG"
 import type Config from "./LFG"
 import catalogue from "./Catalogue"
@@ -168,7 +169,8 @@ export class EntryStore
 	end
 
 	function put(key: string?, source: string, data: ToolSource | ChatSource): Entry?
-		if not key or key == "" then
+		-- (a secret name can't be a key: tables can't be indexed with one)
+		if isSecret(key) or not key or key == "" then
 			return
 		end
 		local t = self.clock()
@@ -195,6 +197,9 @@ export class EntryStore
 	end
 
 	function drop(key: string, source: string, reason: string)
+		if isSecret(key) then
+			return
+		end
 		local e = self.byKey[key]
 		if not e then
 			return
@@ -215,6 +220,9 @@ export class EntryStore
 
 	-- A key changing (a tool result whose leader's name came later).
 	function rename(old: string, new: string)
+		if isSecret(old) or isSecret(new) then
+			return
+		end
 		local e = self.byKey[old]
 		if not e or old == new then
 			return
@@ -269,7 +277,12 @@ export class EntryStore
 	-- Reading the list
 	----------------------------------------------------------------------------
 
+	-- (a secret name, as chat events give in a fight: no entry, never an
+	-- index with it, "cannot be indexed with secret keys")
 	function entry(key: string): Entry?
+		if isSecret(key) then
+			return nil
+		end
 		return self.byKey[key]
 	end
 

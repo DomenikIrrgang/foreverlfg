@@ -7,6 +7,8 @@
 import test, expect from "wowlua:test"
 import * as mock from "wowlua:mock"
 import * as interest from "/Interest"
+import store from "/Store"
+import type ChatSource from "/Chat"
 
 @test("guild members read once when asked after their roster changed, not on each event")
 local function socialLazy()
@@ -60,4 +62,58 @@ local function questsLazy()
 	interest.interest()
 	interest.interest()
 	expect(reads).toHaveBeenCalledTimes(1)
+end
+
+@test("a whisper to a leader marks them contacted; to a secret name (in a fight) it is let go")
+local function whisperedSecret()
+	-- (in a fight the whispered name is secret, and looking it up errored:
+	-- "attempted to index a table that cannot be indexed with secret keys"
+	-- from CHAT_MSG_WHISPER_INFORM, found in game 2026-11-19 and 24)
+	local part = interest.part
+	assert(part.Stop)()
+	assert(part.Start)()
+	local function post(text: string): ChatSource
+		return {
+			channel = "LookingForGroup",
+			text = text,
+			activities = {},
+			quests = {},
+			roles = {},
+			classes = {},
+			confidence = 1,
+			languages = { "enUS" },
+			lastPost = GetTime(),
+			posts = 1,
+			self = false,
+		}
+	end
+	-- (the event with every argument the client sends)
+	local function whispered(to: unknown)
+		mock.fireEvent("CHAT_MSG_WHISPER_INFORM", "inv?", to, "", "", "", "", 0, 0, "", 0, 1, "", 0, false, false, false, false, {
+			userID = 0,
+			globalName = "",
+			lastOnlineGUID = "",
+			lastOnlineName = "",
+			hasAttachment = false,
+			hasPoll = false,
+			hasEmbed = false,
+			hasSticker = false,
+			hasEmoji = false,
+			hasError = false,
+			hasForwardedMessage = false,
+			forwardedMessage = "",
+			fromDiscord = false,
+		})
+	end
+	store.Put("Tamsin Ashford", "chat", post("LF tank"))
+	store.Put("Brannoc Ironhand", "chat", post("LF healer"))
+	whispered("Tamsin Ashford")
+	expect(interest.contactedAt("Tamsin Ashford")).never.toBeNil()
+	whispered(mock.secret("Brannoc Ironhand"))
+	expect(interest.contactedAt("Brannoc Ironhand")).toBeNil()
+	expect(interest.contactedAt(mock.secret("Brannoc Ironhand") :: unknown :: string)).toBeNil()
+	-- a secret name asked of the socials: none
+	expect(interest.social(mock.secret("Tamsin Ashford"))).toBeNil()
+	expect(mock.errors()).toEqual({})
+	store.Clear()
 end

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- A whisper you sent in a fight no longer stops with "attempted to index a table that cannot be indexed with secret keys": the game hides the whispered name there, and it is let go instead of looked up. The list (`Entry`, and what the chat and tool parts store), `ContactedAt` and `Social` take a hidden name as no name, and guild members whose names the game hides are left out of `Social`.
+
 ## 0.1.2 (2026-11-10)
 
 ### Fixed

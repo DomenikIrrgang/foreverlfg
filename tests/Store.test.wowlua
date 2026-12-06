@@ -3,21 +3,33 @@
 -- touched.
 
 import test, expect from "wowlua:test"
+import * as mock from "wowlua:mock"
 import EntryStore from "/Store"
 import type Entry from "/Store"
-import type CatalogueApi from "/Catalogue"
+import type CatalogueApi, Activity from "/Catalogue"
 import type ChatSource from "/Chat"
 import config from "/LFG"
 
--- A catalogue where every activity is its own: a dungeon.
-const catalogue = {
+-- A catalogue where every activity is its own: a dungeon. (Every field of
+-- the catalogue's type: the store's argument is checked at run time.)
+const catalogue: CatalogueApi = {
 	Expand = function(key: string): string[]
 		return { key }
 	end,
-	Get = function(key: string): unknown
+	Get = function(key: string): Activity?
 		return { key = key, kind = "dungeon" }
 	end,
-} :: CatalogueApi
+	Name = function(key: string): string
+		return key
+	end,
+	ForTool = function(_: number): string?
+		return nil
+	end,
+	All = function(_: string?): Activity[]
+		return {}
+	end,
+	ReadTool = function() end,
+}
 
 -- A store whose clock the test sets, its events kept in `told`.
 local function own(): (EntryStore, string[], { t: number })
@@ -93,4 +105,22 @@ local function filtered()
 	expect(#dungeons).toBe(1)
 	expect(dungeons[1].key).toBe("Tamsin Ashford")
 	expect(#store:entries({ search = "DEN" })).toBe(1)
+end
+
+@test("a store of its own: a secret name is no key, never indexed with")
+local function secretKey()
+	-- (a name from a chat event in a fight is secret; indexing the list
+	-- with it errored: "attempted to index a table that cannot be indexed
+	-- with secret keys", found in game 2026-11-19 and 24)
+	local store, told = own()
+	store:put("Tamsin Ashford", "chat", post("LF tank", { "deadmines" }, 100))
+	local hidden = mock.secret("Tamsin Ashford") :: unknown :: string
+	expect(store:entry(hidden)).toBeNil()
+	expect(store:put(hidden, "chat", post("LF healer", {}, 100))).toBeNil()
+	store:drop(hidden, "chat", "gone")
+	store:rename(hidden, "Brannoc Ironhand")
+	store:rename("Tamsin Ashford", hidden)
+	expect((store:entry("Tamsin Ashford") :: Entry).text).toBe("LF tank")
+	expect(told).toEqual({ "EntryAdded Tamsin Ashford" })
+	expect(mock.errors()).toEqual({})
 end
